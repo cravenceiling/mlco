@@ -1,7 +1,7 @@
 // Read Mercado Libre cookies from a local Chromium-family browser profile (Linux).
 import { Database } from "bun:sqlite";
 import { createDecipheriv, createHash, pbkdf2Sync } from "node:crypto";
-import { copyFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { isAbsolute, join } from "node:path";
 
@@ -55,7 +55,7 @@ export function loadCookies({ browser = "auto", profile }: CookieOptions = {}): 
   }
   const found = findCookieDb(browser, profile ?? "Default");
   if (!found) {
-    const what = browser === "auto" ? "Brave, Chrome or Chromium" : browser;
+    const what = browser === "auto" ? "Brave, Chrome, Helium or Chromium" : browser;
     const message = `No ${what} profile "${profile ?? "Default"}" found.`;
     // With no explicit choice, fall back to a signed-out search instead of failing.
     if (browser === "auto" && !profile) return { cookies: [], warning: `${message} Searching signed out.` };
@@ -72,17 +72,19 @@ export function loadCookies({ browser = "auto", profile }: CookieOptions = {}): 
   };
 }
 
+/**
+ * The profile's cookie database. With `auto`, the most recently written one wins: a browser left unused keeps a
+ * session cookie that Mercado Libre may have revoked long ago, so the browser in daily use is the better bet.
+ */
 function findCookieDb(browser: "auto" | BrowserName, profile: string) {
   const names = browser === "auto" ? BROWSER_NAMES : [browser];
-  for (const name of names) {
+  const found = names.flatMap((name) => {
     const dirs = isAbsolute(profile) ? [profile] : BROWSERS[name].roots.map((root) => join(root, profile));
-    for (const dir of dirs) {
-      // Newer Chromium builds keep the database under Network/.
-      const file = [join(dir, "Network/Cookies"), join(dir, "Cookies")].find((f) => existsSync(f));
-      if (file) return { browser: name, file };
-    }
-  }
-  return undefined;
+    // Newer Chromium builds keep the database under Network/.
+    const file = dirs.flatMap((dir) => [join(dir, "Network/Cookies"), join(dir, "Cookies")]).find((f) => existsSync(f));
+    return file ? [{ browser: name, file, mtime: statSync(file).mtimeMs }] : [];
+  });
+  return found.sort((a, b) => b.mtime - a.mtime)[0];
 }
 
 function readCookies(file: string, browser: BrowserName): Cookie[] {

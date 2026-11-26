@@ -25,7 +25,7 @@ reputation, stock, shipping quoted for your address, warranty, the technical spe
 `mlco reviews` reads buyer reviews filtered by stars, such as the 1-star complaints.
 
 Mercado Libre shows captchas to browsers it does not recognise. To avoid that, mlco can reuse the session
-from your own browser: it copies your Mercado Libre cookies from a local Brave, Chrome or Chromium profile
+from your own browser: it copies your Mercado Libre cookies from a local Brave, Chrome, Helium or Chromium profile
 into its headless browser. The cookies stay on your machine and only go to Mercado Libre.
 
 ## Requirements
@@ -34,7 +34,7 @@ into its headless browser. The cookies stay on your machine and only go to Merca
 - [Bun](https://bun.sh) 1.2 or later.
 - `secret-tool` (package `libsecret-tools` on Debian/Ubuntu, `libsecret` on Arch/Fedora) to read the
   browser's cookie key from the keyring. Not needed with `--browser none`.
-- Brave, Chrome or Chromium, ideally signed in to mercadolibre.com.co. mlco runs it headless, so there is
+- Brave, Chrome, Helium or Chromium, ideally signed in to mercadolibre.com.co. mlco runs it headless, so there is
   nothing else to download. Without one, see [Install](#install).
 
 ## Install
@@ -46,7 +46,7 @@ bun add -g @cravenceiling/mlco
 That installs the `mlco` command. Or run it without installing, as `bunx @cravenceiling/mlco search …`. mlco
 runs on Bun, so `npx @cravenceiling/mlco` works only when Bun is installed too.
 
-mlco runs your installed Brave, Chrome or Chromium headless, preferring the one your session comes from.
+mlco runs your installed Brave, Chrome, Helium or Chromium headless, preferring the one your session comes from.
 Snap and Flatpak builds are sandboxed and can't be driven this way. If you only have one of those, or no
 browser at all, either download Playwright's Chromium (about 100 MB) with
 `bunx playwright-core install chromium-headless-shell`, or set `MLCO_CHROMIUM_PATH` to any Chromium-based
@@ -88,12 +88,12 @@ mlco reviews <id|url> [options]          a catalogProductId, or the item id of a
       --json             print JSON instead of a list
 
 Session options, for every command:
-      --browser B        auto | none | brave | chrome | chromium (default auto)
+      --browser B        auto | none | brave | chrome | helium | chromium (default auto)
       --profile P        browser profile name, e.g. "Profile 1", or a path (default "Default")
 ```
 
-`--browser auto` uses the first of Brave, Chrome and Chromium that has the profile, including Flatpak and
-Snap installs. If none is found, mlco searches signed out and says so. `--browser none` always searches
+`--browser auto` uses the Brave, Chrome, Helium or Chromium profile you used most recently, including Flatpak
+and Snap installs. If none is found, mlco searches signed out and says so. `--browser none` always searches
 signed out.
 
 JSON output leaves out empty fields instead of printing `null`, `false` or `[]`, so a field that is

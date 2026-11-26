@@ -79,7 +79,7 @@ const jitter = () => sleep(1500 + Math.random() * 2000);
 const shortJitter = () => sleep(300 + Math.random() * 500);
 
 const NOT_INSTALLED =
-  "No browser to run. Install Brave, Chrome or Chromium, run `bunx playwright-core install chromium-headless-shell`, " +
+  "No browser to run. Install Brave, Chrome, Helium or Chromium, run `bunx playwright-core install chromium-headless-shell`, " +
   "or set MLCO_CHROMIUM_PATH to a Chromium-based browser binary.";
 
 /**

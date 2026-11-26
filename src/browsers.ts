@@ -25,6 +25,13 @@ export const BROWSERS = {
     binaries: ["/opt/google/chrome/chrome"],
     commands: ["google-chrome-stable", "google-chrome"],
   },
+  // Helium is ungoogled-chromium based and stores its cookie key under Chromium's keyring name.
+  helium: {
+    keyring: "chromium",
+    roots: [join(CONFIG, "net.imput.helium")],
+    binaries: ["/opt/helium-browser-bin/helium"],
+    commands: ["helium-browser", "helium"],
+  },
   chromium: {
     keyring: "chromium",
     roots: [
