@@ -22,7 +22,9 @@ you get prices as integers, discounts, ratings, units sold, condition, shipping 
 listings are left out. `mlco item` opens listings to read what search cards leave out: the seller and their
 reputation, stock, shipping quoted for your address, warranty, the technical specs and review highlights.
 `mlco offers` lists every seller of a catalog product, so you can find a cheaper or better-rated one, and
-`mlco reviews` reads buyer reviews filtered by stars, such as the 1-star complaints.
+`mlco reviews` reads buyer reviews filtered by stars, such as the 1-star complaints. To sell something,
+`mlco draft` gathers what the listing needs: its category, title limit and required attributes, and what
+comparable listings charge.
 
 Mercado Libre shows captchas to browsers it does not recognise. To avoid that, mlco can reuse the session
 from your own browser: it copies your Mercado Libre cookies from a local Brave, Chrome, Helium or Chromium profile
@@ -67,7 +69,7 @@ mlco search <query> [options]
       --official         only official stores
       --full             only listings shipped by Mercado Libre (Full)
       --mercadolider     only MercadoLíder sellers
-      --include F,...    extra JSON fields: installments, image
+      --include F,...    extra JSON fields: installments, image, category
       --json             print JSON instead of a table
 
 mlco item <id|url>... [options]          up to 10 item ids (MCO4097589348) or mercadolibre.com.co URLs
@@ -87,6 +89,12 @@ mlco reviews <id|url> [options]          a catalogProductId, or the item id of a
   -s, --sort ORDER       relevance | newest
       --json             print JSON instead of a list
 
+mlco draft <what you sell> [options]     research a listing; nothing is published
+
+      --condition C      new | used, the condition you sell in (default new)
+      --category ID      category id such as MCO3697, instead of the one Mercado Libre predicts
+      --json             print JSON instead of a summary
+
 Session options, for every command:
       --browser B        auto | none | brave | chrome | helium | chromium (default auto)
       --profile P        browser profile name, e.g. "Profile 1", or a path (default "Default")
@@ -104,7 +112,7 @@ missing means the page did not show it.
 `discountPct`, `officialStore`, `rating`, `sold`, `shipping`, `international`, `promotions`,
 `purchaseOptions` and `catalogProductId`. `sold` is a number and a lower bound: a card showing
 "+5mil vendidos" gives `5000`. `currency` appears only for prices not in COP. `installments` and
-`image` appear only with `--include`. Search cards name the seller only for official stores. To see who
+`image` and `category` (the category id) appear only with `--include`. Search cards name the seller only for official stores. To see who
 sells any other listing, open it with `mlco item`.
 
 `item --json` prints `{ items, errors? }`. Each item has the same price fields, plus `seller` (`name`, `id`,
@@ -120,19 +128,33 @@ not fail the others.
 `condition`, `seller` (as in `item`), `shipping`, and when shown `international`, `warranty` (the seller's)
 and `notice` (for example extra days to prepare the product).
 
+`draft --json` prints `{ query, condition, category, otherCategories, title, maxPictures, attributes, market }`.
+`category` is the one Mercado Libre predicts for the query (`id`, `name`, `path`), with the next guesses in
+`otherCategories`. `title.maxLength` is the category's title limit. `attributes` has `required` and
+`recommended` lists of `{ id, name, type, values?, units?, hint?, conditional?, multivalued? }`; `values` is the
+closed list for `type: "list"` and suggestions otherwise, and `conditional` marks attributes required only in
+some cases, such as a barcode. `market` summarises the first results page for the query in that category and
+condition: `prices` (`min`, `p25`, `median`, `p75`, `max`), `freeShipping` (how many ship free),
+`catalogProducts` (catalog products a listing could join, with the buy box price) and `bestSellers` (the
+titles with the most units sold). The prices mix every brand and model the query finds, so a precise query
+gives a tighter range; `mlco offers` gives the prices of one catalog product. The category and attribute
+rules come from Mercado Libre's public API at api.mercadolibre.com, which mlco calls without your session.
+
 `reviews --json` prints `{ id, reviews }`. Each review has `rating`, and when present `text`, `date`
 (`YYYY-MM-DD`), `likes` and `variant`. A listing in the catalog has no reviews of its own, so pass its
 `catalogProductId`; mlco falls back to the item id when the product has none.
 
 ## MCP server
 
-`mlco mcp` serves four tools over stdio:
+`mlco mcp` serves five tools over stdio:
 
 - `search_products`: the search above, with `origin`, `official_store`, `full` and `best_sellers` filters.
 - `get_items`: the item lookup above, for up to 10 listings per call. With `include: []` it returns only
   the buy box, about 700 characters per listing.
 - `get_offers`: every seller of a catalog product, 10 per page.
 - `get_reviews`: buyer reviews, 15 per request, filtered by stars and sorted by relevance or date.
+- `draft_listing`: the draft above, for an assistant to write the title, description, price and attributes of
+  a listing with you. It publishes nothing.
 
 It keeps a single headless browser open between calls and closes it after five idle minutes. Each tool
 returns structured content and the same JSON, unindented, as text.
@@ -179,13 +201,15 @@ bun src/cli.ts search "teclado mecanico" -n 5
 bun src/cli.ts item MCO-4097589348
 bun src/cli.ts offers MCO37690980
 bun src/cli.ts reviews MCO37690980 --rating 1
+bun src/cli.ts draft "silla gamer" --condition used
 ```
 
 `bun install` sets up a [husky](https://typicode.github.io/husky) pre-commit hook that runs the typecheck.
 
 The code lives in `src/`: `cli.ts` (command line), `mcp.ts` (MCP server), `search.ts` (browser, paging
 and opening items), `parse.ts` (results page to products), `item.ts` (item page to one listing), `offers.ts`
-(offers page to sellers), `reviews.ts` (reviews to plain records) and `cookies.ts` (reading browser cookies).
+(offers page to sellers), `reviews.ts` (reviews to plain records), `draft.ts` (listing research) and
+`cookies.ts` (reading browser cookies).
 
 ## Disclaimer
 

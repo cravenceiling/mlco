@@ -20,6 +20,7 @@ export const Product = z.object({
   promotions: z.array(z.string()).optional(),
   purchaseOptions: z.string().optional().describe('Catalog cards: "3 opciones de compra"; price is the cheapest'),
   catalogProductId: z.string().optional(),
+  category: z.string().optional().describe("Category id, e.g. MCO3697. Only with include: category"),
   installments: z.string().optional().describe("Only with include: installments"),
   image: z.string().optional().describe("Only with include: image"),
   url: z.string(),
@@ -27,7 +28,7 @@ export const Product = z.object({
 export type Product = z.infer<typeof Product>;
 
 /** Card fields left out unless asked for: rarely useful to an agent, and they cost tokens on every listing. */
-export const EXTRA_FIELDS = ["installments", "image"] as const;
+export const EXTRA_FIELDS = ["installments", "image", "category"] as const;
 export type ExtraField = (typeof EXTRA_FIELDS)[number];
 
 export type SearchPage = {
@@ -188,6 +189,7 @@ export function toProduct(card: Json): Product {
     promotions: (comps.promotions ?? []).map((p: Json) => p.text),
     purchaseOptions: comps.purchase_options?.text,
     catalogProductId: meta.product_id,
+    category: meta.category_id,
     installments: templateText(price.installments) ?? undefined,
     image: pictureId ? PICTURE(pictureId) : undefined,
     url: shortUrl(meta),

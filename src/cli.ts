@@ -2,6 +2,7 @@
 import { parseArgs } from "node:util";
 import pkg from "../package.json" with { type: "json" };
 import { COOKIE_SOURCES, type CookieOptions } from "./cookies";
+import { draftListing, type Attribute, type Draft } from "./draft";
 import { DEFAULT_ITEM_FIELDS, ITEM_FIELDS, type ItemField } from "./item";
 import { EXTRA_FIELDS, withExtras, type ExtraField, type Product } from "./parse";
 import { REVIEW_SORTS, type Review, type ReviewSort } from "./reviews";
@@ -28,6 +29,7 @@ Usage:
   mlco item <id|url>... [options]        open up to ${MAX_ITEMS} listings: seller, stock, shipping, warranty, specs
   mlco offers <product|url> [options]    every seller of a catalog product (its catalogProductId or /p/ URL)
   mlco reviews <id|url> [options]        buyer reviews of a catalog product, or of a listing outside the catalog
+  mlco draft <what you sell> [options]   research a listing to sell: category, required attributes, prices
   mlco mcp [--browser B] [--profile P]   run an MCP server over stdio
 
 Search options:
@@ -57,6 +59,11 @@ Reviews options:
       --rating N         only reviews with N stars (1-5)
   -s, --sort ORDER       ${Object.keys(REVIEW_SORTS).join(" | ")}
       --json             print JSON instead of a list
+
+Draft options:
+      --condition C      ${Object.keys(CONDITIONS).join(" | ")} (default new): the condition you sell in
+      --category ID      category id, e.g. MCO3697, instead of the one Mercado Libre predicts
+      --json             print JSON instead of a summary
 
 Session options:
       --browser B        ${COOKIE_SOURCES.join(" | ")} (default auto)
@@ -146,6 +153,41 @@ function printReviews(reviews: Review[]) {
   }
 }
 
+function printDraft(d: Draft) {
+  const m = d.market;
+  console.log(`Draft listing for '${d.query}', ${d.condition}. Nothing is published.\n`);
+  console.log(`Category   ${d.category.name} (${d.category.id}): ${d.category.path.join(" > ")}`);
+  if (d.otherCategories) console.log(`           also predicted: ${d.otherCategories.map((c) => `${c.name} (${c.id})`).join(", ")}`);
+  console.log(`Title      at most ${d.title.maxLength} characters${d.maxPictures ? `; up to ${d.maxPictures} pictures` : ""}`);
+  if (m.prices) {
+    const p = m.prices;
+    console.log(`Price      ${m.compared} comparable listings: lowest ${cop(p.min)} · p25 ${cop(p.p25)} · median ${cop(p.median)} · p75 ${cop(p.p75)} · highest ${cop(p.max)}`);
+    console.log(`           ${m.freeShipping ?? 0} of ${m.compared} ship free`);
+  } else console.log(`Price      no comparable ${d.condition} listings in this category on the first results page`);
+  for (const c of m.catalogProducts ?? []) {
+    console.log(`Catalog    ${c.title} (${c.id}): ${[cop(c.price), c.purchaseOptions].filter(Boolean).join(", ")}; mlco offers ${c.id} lists its sellers`);
+  }
+  if (m.bestSellers) {
+    console.log("\nBest-selling comparables");
+    for (const b of m.bestSellers) {
+      console.log(`  ${`+${b.sold!.toLocaleString("es-CO")} sold`.padEnd(12)} ${cop(b.price).padStart(11)}  ${b.title} (${b.title.length} chars)`);
+    }
+  }
+  const attr = (a: Attribute) => {
+    // Only list attributes are closed; other types' values are suggestions.
+    const extra = a.values ? `${a.type === "list" ? ":" : ", e.g."} ${a.values.join(", ")}` : a.units ? ` in ${a.units.join(", ")}` : a.type === "boolean" ? ": Sí, No" : "";
+    const when = a.conditional ? " (in some cases)" : "";
+    console.log(`  ${a.name} [${a.id}]${when}${extra}${a.hint ? `\n    ${a.hint}` : ""}`);
+  };
+  console.log("\nRequired attributes");
+  d.attributes.required.forEach(attr);
+  if (d.attributes.recommended.length) {
+    console.log("\nRecommended attributes");
+    d.attributes.recommended.forEach(attr);
+  }
+  console.log(`\nComparables: ${m.url}`);
+}
+
 function printTable(r: SearchResult) {
   console.log(`'${r.query}': ${r.total ?? "?"} results on Mercado Libre CO, showing ${r.products.length}`);
   console.log(`${r.url}\n`);
@@ -177,6 +219,7 @@ async function main(argv: string[]) {
       min: { type: "string" },
       max: { type: "string" },
       condition: { type: "string" },
+      category: { type: "string" },
       "free-shipping": { type: "boolean" },
       origin: { type: "string" },
       official: { type: "boolean" },
@@ -200,6 +243,22 @@ async function main(argv: string[]) {
   };
   const [cmd, ...rest] = positionals;
   if (cmd === "mcp") return (await import("./mcp")).serve(cookies);
+  if (cmd === "draft") {
+    const query = rest.join(" ").trim();
+    if (!query) throw new UsageError("Missing what you sell, e.g. mlco draft \"audifonos sony wh-1000xm5\"");
+    const session = new Session(cookies);
+    try {
+      const result = await draftListing(session, query, {
+        condition: oneOf(values.condition, Object.keys(CONDITIONS) as (keyof typeof CONDITIONS)[], "--condition"),
+        category: values.category,
+      });
+      if (values.json) console.log(JSON.stringify(result, null, 2));
+      else printDraft(result);
+    } finally {
+      await session.close();
+    }
+    return;
+  }
   if (cmd === "item") {
     if (!rest.length) throw new UsageError("Missing item id or URL");
     if (rest.length > MAX_ITEMS) throw new UsageError(`At most ${MAX_ITEMS} items at a time`);

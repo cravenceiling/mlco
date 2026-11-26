@@ -3,6 +3,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import pkg from "../package.json" with { type: "json" };
 import type { CookieOptions } from "./cookies";
+import { Draft, draftListing } from "./draft";
 import { DEFAULT_ITEM_FIELDS, Item, ITEM_FIELDS } from "./item";
 import { Offer, OFFERS_PAGE_SIZE } from "./offers";
 import { EXTRA_FIELDS, Product, withExtras } from "./parse";
@@ -69,7 +70,7 @@ export async function serve(cookieOptions: CookieOptions) {
         include: z
           .array(z.enum(EXTRA_FIELDS))
           .optional()
-          .describe("Extra fields left out by default: installments (financing text), image (picture URL)"),
+          .describe("Extra fields left out by default: installments (financing text), image (picture URL), category (category id)"),
       },
       outputSchema: {
         query: z.string(),
@@ -192,6 +193,36 @@ export async function serve(cookieOptions: CookieOptions) {
     async (a) => {
       try {
         return ok(await session.reviews(a.id, { rating: a.rating, sort: a.sort, limit: a.limit }));
+      } catch (e) {
+        return fail(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    "draft_listing",
+    {
+      title: "Draft a listing to sell on Mercado Libre Colombia",
+      description:
+        "Gather what a seller needs to list a product on mercadolibre.com.co, so you can write the listing with them: " +
+        "the category Mercado Libre predicts for it (otherCategories gives alternatives), the title length limit, the " +
+        "required and recommended attributes with their accepted values, and what comparable listings in that " +
+        "category and condition charge (price quartiles, how many ship free), which catalog products they belong to " +
+        "and the titles of the best sellers. Use it to draft a title within title.maxLength, a description, a price " +
+        "and the attribute values, asking the seller for the facts only they know. It publishes nothing. The price " +
+        "range mixes every brand and model the query finds; when the item is one of catalogProducts, get_offers " +
+        "gives the prices it competes with.",
+      inputSchema: {
+        query: z.string().min(1).describe('What is being sold, as a buyer would search it, e.g. "sony wh-1000xm5"'),
+        condition: z.enum(Object.keys(CONDITIONS) as [Condition, ...Condition[]]).default("new"),
+        category: z.string().optional().describe("Category id like MCO3697, to override the predicted one"),
+      },
+      outputSchema: Draft.shape,
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async (a) => {
+      try {
+        return ok(await draftListing(session, a.query, { condition: a.condition, category: a.category }));
       } catch (e) {
         return fail(e);
       }
